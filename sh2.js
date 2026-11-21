@@ -6,9 +6,9 @@
  *                  transfer, arithmetic, logic, shifts, branches with
  *                  delay slot, step-by-step division and system control.
  *                  Includes the SH7604's on-chip peripherals (DIVU, DMAC, FRT and WDT).
- *    Version:      0.6.0
+ *    Version:      0.6.1
  *    Created:      15-07-2026
- *    Modified:     17-07-2026
+ *    Modified:     21-11-2026
  *    Author:       Sebastian Toyos
  */
 
@@ -1475,11 +1475,20 @@ class SH2
 		const pcBefore = this.pc;
 		const op = this.readInstr(this.pc);   // through the instruction cache (or directly if it is off)
 		this.pc = (this.pc + 2) >>> 0;
+		const cyclesBefore = this.cycles;
 		this.execute(op);
 		// REAL cost of the instruction (see SH2_CYCLES above), not a fixed 1. The
 		// conditionals that branch add their extra from group8(), so here the table is read
 		// AFTER executing: if it were added before, group8's += would be overwritten.
 		this.cycles += SH2_CYCLES[op & 0xFFFF];
+		// The FRT and the WDT count the instruction's cycles, not one per instruction (saturn-fullset #73).
+		// One was advanced at the start of step(), so the rest goes here, with the extra cycles of a
+		// taken branch (group 8) that execute() adds.
+		//? One cycle before the instruction and the rest after it: where inside the instruction the
+		//? real timers tick is not measured.
+		const cost = this.cycles - cyclesBefore;
+		this._frtRun(cost - 1);
+		this._wdtRun(cost - 1);
 
 		// Idle loop detection: if it was a short branch BACKWARD (delta <= 16 bytes, a
 		// loop of <= 8 instructions) and the complete architectural state was IDENTICAL to that of
